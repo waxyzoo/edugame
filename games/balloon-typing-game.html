@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>氣球打字練習</title>
+<style>
+  :root {
+    --bg1: #0f2027;
+    --bg2: #203a43;
+    --bg3: #2c5364;
+    --accent: #ffcc00;
+    --danger: #ff5555;
+    --good: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: linear-gradient(180deg, var(--bg1), var(--bg2) 50%, var(--bg3));
+    color: #fff;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  #game-container {
+    position: relative;
+    width: 100%;
+    max-width: 900px;
+    height: 100vh;
+    max-height: 640px;
+    margin: auto;
+    border: 2px solid rgba(255,255,255,0.15);
+    border-radius: 12px;
+    overflow: hidden;
+    background: radial-gradient(ellipse at top, rgba(255,255,255,0.05), transparent 60%);
+  }
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 18px;
+    font-size: 15px;
+    z-index: 10;
+    background: linear-gradient(180deg, rgba(0,0,0,0.4), transparent);
+    pointer-events: none;
+  }
+  #hud .stat { margin-right: 18px; }
+  #hud .stat b { color: var(--accent); font-size: 18px; }
+  #combo-display {
+    position: absolute;
+    top: 60px; left: 50%;
+    transform: translateX(-50%) scale(1);
+    font-size: 28px;
+    font-weight: bold;
+    color: var(--accent);
+    opacity: 0;
+    transition: all 0.15s ease-out;
+    z-index: 10;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    pointer-events: none;
+  }
+  #combo-display.show {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.15);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  #lives {
+    display: flex;
+    gap: 4px;
+  }
+  .heart {
+    font-size: 18px;
+    color: var(--danger);
+  }
+  .heart.lost { opacity: 0.2; }
+
+  #ultimate-slots {
+    display: inline-flex;
+    gap: 3px;
+    vertical-align: middle;
+  }
+  .bolt {
+    font-size: 16px;
+    color: #444;
+    text-shadow: none;
+    transition: all 0.2s ease;
+  }
+  .bolt.charged {
+    color: #ffd700;
+    text-shadow: 0 0 6px rgba(255,215,0,0.9), 0 0 12px rgba(255,215,0,0.5);
+  }
+  #ultimate-flash {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, rgba(255,255,255,0.95), rgba(255,215,0,0.4) 55%, transparent 75%);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 15;
+  }
+  #ultimate-flash.active {
+    animation: flashFade 0.45s ease-out;
+  }
+  @keyframes flashFade {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10,15,20,0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    z-index: 20;
+  }
+  #overlay h1 {
+    font-size: 32px;
+    margin-bottom: 6px;
+    color: var(--accent);
+  }
+  #overlay p.sub {
+    opacity: 0.75;
+    margin-top: 0;
+    margin-bottom: 22px;
+    font-size: 14px;
+  }
+  .mode-btns {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  button.mode-btn, button#start-btn, button#restart-btn {
+    background: var(--accent);
+    color: #1a1a1a;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  button.mode-btn.selected {
+    background: #fff;
+    box-shadow: 0 0 0 3px var(--accent) inset;
+  }
+  button.mode-btn.diff-easy.selected { box-shadow: 0 0 0 3px var(--good) inset; }
+  button.mode-btn.diff-hard.selected { box-shadow: 0 0 0 3px var(--danger) inset; }
+  button.mode-btn:hover, button#start-btn:hover, button#restart-btn:hover {
+    transform: translateY(-2px);
+  }
+  #start-btn { font-size: 18px; padding: 12px 36px; }
+
+  #stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 24px;
+    margin-bottom: 22px;
+    font-size: 15px;
+  }
+  #stats-grid div span { color: var(--accent); font-weight: bold; }
+  #weak-keys {
+    font-size: 14px;
+    opacity: 0.85;
+    margin-bottom: 18px;
+    max-width: 480px;
+  }
+  #weak-keys b { color: var(--danger); }
+
+  .pause-hint {
+    position: absolute;
+    bottom: 10px; left: 0; right: 0;
+    text-align: center;
+    font-size: 12px;
+    opacity: 0.5;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div id="game-container">
+  <div id="hud" class="hidden">
+    <div class="stat">分數 <b id="score">0</b></div>
+    <div class="stat">連擊 <b id="combo">0</b></div>
+    <div class="stat" id="lives"></div>
+    <div class="stat" id="ultimate-wrap">大招 <span id="ultimate-slots"></span></div>
+  </div>
+  <div id="combo-display"></div>
+  <div id="ultimate-flash"></div>
+  <canvas id="canvas"></canvas>
+  <div class="pause-hint hidden" id="pause-hint">按 Esc 暫停 ・ 空白鍵發動大招</div>
+
+  <div id="overlay">
+    <h1>🎈 氣球打字練習</h1>
+    <p class="sub">氣球由下往上飄，正確按下對應按鍵打破它！速度愈快的氣球分數愈高，連續打中可累積連擊加成。金色閃電氣球速度飛快，打破可累積大招，按空白鍵一次清空畫面！</p>
+
+    <div>
+      <p style="margin-bottom:8px; opacity:0.8; font-size:14px;">選擇練習模式</p>
+      <div class="mode-btns" id="mode-btns">
+        <button class="mode-btn selected" data-mode="letters">小寫字母</button>
+        <button class="mode-btn" data-mode="upper">大寫字母</button>
+        <button class="mode-btn" data-mode="numbers">數字</button>
+        <button class="mode-btn" data-mode="symbols">符號</button>
+        <button class="mode-btn" data-mode="mixed">混合</button>
+      </div>
+    </div>
+
+    <div>
+      <p style="margin-bottom:8px; opacity:0.8; font-size:14px;">選擇難度</p>
+      <div class="mode-btns" id="diff-btns">
+        <button class="mode-btn diff-easy" data-difficulty="easy">容易</button>
+        <button class="mode-btn diff-normal selected" data-difficulty="normal">普通</button>
+        <button class="mode-btn diff-hard" data-difficulty="hard">困難</button>
+      </div>
+    </div>
+
+    <button id="start-btn">開始遊戲</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('game-container');
+  const overlay = document.getElementById('overlay');
+  const hud = document.getElementById('hud');
+  const pauseHint = document.getElementById('pause-hint');
+  const scoreEl = document.getElementById('score');
+  const comboEl = document.getElementById('combo');
+  const livesEl = document.getElementById('lives');
+  const ultimateSlotsEl = document.getElementById('ultimate-slots');
+  const comboDisplay = document.getElementById('combo-display');
+  const startBtn = document.getElementById('start-btn');
+  const modeBtns = document.querySelectorAll('#mode-btns .mode-btn');
+  const diffBtns = document.querySelectorAll('#diff-btns .mode-btn');
+
+  let selectedCharType = 'letters';
+  let selectedDifficulty = 'normal';
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      modeBtns.forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedCharType = btn.dataset.mode;
+    });
+  });
+
+  diffBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      diffBtns.forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedDifficulty = btn.dataset.difficulty;
+    });
+  });
+
+  const CHAR_SETS = {
+    letters: 'abcdefghijklmnopqrstuvwxyz'.split(''),
+    upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),
+    numbers: '0123456789'.split(''),
+    symbols: '!@#$%^&*-_=+?'.split(''),
+    mixed: 'abcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*'.split('')
+  };
+
+  // 三種難度共用的參數表（不分練習模式，難度統一套用在所有字元類型上）：
+  // spawnStart / spawnMin：氣球生成間隔（毫秒）從多少開始、最快可以縮到多少
+  // spawnRampTime：花幾秒鐘從 spawnStart 降到 spawnMin
+  // speedMin / speedMax：氣球初始飄浮速度（px/秒）的隨機範圍
+  // speedRampMax：飄浮速度最多會再往上加多少（隨時間推移）
+  // speedRampTime：花幾秒鐘加到 speedRampMax 的上限
+  const DIFFICULTY_CONFIG = {
+    // 容易：等同原本的「小寫字母」曲線，給初學者練習節奏用
+    easy:   { spawnStart: 2200, spawnMin: 1300, spawnRampTime: 45, speedMin: 18, speedMax: 30, speedRampMax: 10, speedRampTime: 40 },
+    // 普通：等同原本的「混合」曲線
+    normal: { spawnStart: 1600, spawnMin: 800,  spawnRampTime: 35, speedMin: 26, speedMax: 44, speedRampMax: 20, speedRampTime: 30 },
+    // 困難：生成更密集、飄浮更快、更快就衝到速度上限，考驗手速與反應
+    hard:   { spawnStart: 1100, spawnMin: 500,  spawnRampTime: 22, speedMin: 34, speedMax: 58, speedRampMax: 30, speedRampTime: 18 }
+  };
+
+  // 特殊「閃電氣球」：機率出現、速度更快、外觀不同，打破可累積大招能量
+  const SPECIAL_CHANCE = 0.10;      // 每次生成氣球時，有多少機率是特殊氣球
+  const SPECIAL_SPEED_MULT = 1.8;   // 特殊氣球的速度倍率
+  const ULTIMATE_MAX = 3;           // 大招能量上限
+
+  function resizeCanvas() {
+    const rect = container.getBoundingClientRect();
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  // ---------- Game State ----------
+  let balloons = [];
+  let particles = [];
+  let score = 0;
+  let combo = 0;
+  let maxCombo = 0;
+  let lives = 3;
+  let ultimateCharges = 0;
+  let ultimateFlashTimer = 0;
+  let running = false;
+  let paused = false;
+  let spawnTimer = 0;
+  let elapsed = 0;
+  let lastTime = 0;
+  let totalPresses = 0;
+  let correctPresses = 0;
+  let charStats = {}; // char -> {attempts, misses, totalReactionTime, hits}
+  let comboDisplayTimer = 0;
+
+  // ---------- 音效（即時合成，不需外部音檔）----------
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch (e) { /* 瀏覽器不支援就靜音，不影響遊戲 */ }
+    } else if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+  function playPopSound(pitchBoost) {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const startFreq = 500 + Math.random() * 150 + (pitchBoost || 0);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(startFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(110, t + 0.13);
+    gain.gain.setValueAtTime(0.28, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.17);
+  }
+  function playMissSound() {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(75, t + 0.16);
+    gain.gain.setValueAtTime(0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  }
+  function playUltimateSound() {
+    if (!audioCtx) return;
+    const t = audioCtx.currentTime;
+    // 低頻衝擊聲
+    const osc1 = audioCtx.createOscillator();
+    const gain1 = audioCtx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(220, t);
+    osc1.frequency.exponentialRampToValueAtTime(40, t + 0.4);
+    gain1.gain.setValueAtTime(0.4, t);
+    gain1.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    osc1.connect(gain1).connect(audioCtx.destination);
+    osc1.start(t);
+    osc1.stop(t + 0.46);
+    // 上揚亮音疊加
+    const osc2 = audioCtx.createOscillator();
+    const gain2 = audioCtx.createGain();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(800, t);
+    osc2.frequency.exponentialRampToValueAtTime(1600, t + 0.15);
+    gain2.gain.setValueAtTime(0.15, t);
+    gain2.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    osc2.connect(gain2).connect(audioCtx.destination);
+    osc2.start(t);
+    osc2.stop(t + 0.21);
+  }
+
+  const balloonColors = ['#ff6b6b', '#4ecdc4', '#ffd93d', '#a78bfa', '#ff9f43', '#5eead4', '#f472b6'];
+
+  function pickChar() {
+    const set = CHAR_SETS[selectedCharType];
+    const active = new Set(balloons.map(b => b.char));
+    let attempts = 0;
+    let c;
+    do {
+      c = set[Math.floor(Math.random() * set.length)];
+      attempts++;
+    } while (active.has(c) && attempts < 20);
+    return c;
+  }
+
+  function spawnBalloon() {
+    const char = pickChar();
+    const cfg = DIFFICULTY_CONFIG[selectedDifficulty];
+    const w = canvas.width;
+    const r = 28 + Math.random() * 10;
+    const x = r + Math.random() * (w - 2 * r);
+    // 依模式參數決定初始速度，並隨時間緩緩提升到上限
+    const baseSpeed = cfg.speedMin + Math.random() * (cfg.speedMax - cfg.speedMin);
+    const rampProgress = Math.min(elapsed / 1000 / cfg.speedRampTime, 1);
+    const speed = baseSpeed + rampProgress * cfg.speedRampMax;
+
+    const isSpecial = Math.random() < SPECIAL_CHANCE;
+    balloons.push({
+      char,
+      x, y: canvas.height + r + 10,
+      r: isSpecial ? r * 0.95 : r,
+      speed: isSpecial ? speed * SPECIAL_SPEED_MULT : speed,
+      color: isSpecial ? '#ffd700' : balloonColors[Math.floor(Math.random() * balloonColors.length)],
+      special: isSpecial,
+      born: performance.now(),
+      popping: false,
+      popT: 0
+    });
+    if (!charStats[char]) charStats[char] = { attempts: 0, misses: 0, hits: 0, totalReaction: 0 };
+    charStats[char].attempts++;
+  }
+
+  function spawnParticles(x, y, color) {
+    for (let i = 0; i < 14; i++) {
+      const angle = (Math.PI * 2 * i) / 14;
+      const speed = 60 + Math.random() * 80;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        color
+      });
+    }
+  }
+
+  function showCombo(text, color) {
+    comboDisplay.textContent = text;
+    comboDisplay.style.color = color;
+    comboDisplay.classList.remove('show');
+    void comboDisplay.offsetWidth;
+    comboDisplay.classList.add('show');
+    comboDisplayTimer = 700;
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = Math.floor(score);
+    comboEl.textContent = combo;
+    livesEl.innerHTML = '';
+    for (let i = 0; i < 3; i++) {
+      const span = document.createElement('span');
+      span.className = 'heart' + (i < lives ? '' : ' lost');
+      span.textContent = '❤';
+      livesEl.appendChild(span);
+    }
+    ultimateSlotsEl.innerHTML = '';
+    for (let i = 0; i < ULTIMATE_MAX; i++) {
+      const span = document.createElement('span');
+      span.className = 'bolt' + (i < ultimateCharges ? ' charged' : '');
+      span.textContent = '⚡';
+      ultimateSlotsEl.appendChild(span);
+    }
+  }
+
+  function handleKey(e) {
+    if (!running) return;
+    if (e.key === 'Escape') { togglePause(); return; }
+    if (e.key === ' ' || e.code === 'Space') {
+      e.preventDefault();
+      activateUltimate();
+      return;
+    }
+    if (paused) return;
+    const key = e.key;
+    if (key.length !== 1) return; // ignore non-character keys
+
+    totalPresses++;
+
+    // find matching balloon (closest to top = most urgent) among unpopped
+    let candidates = balloons.filter(b => b.char === key && !b.popping);
+    if (candidates.length === 0) {
+      // wrong key: small penalty, reset combo
+      combo = 0;
+      score = Math.max(0, score - 2);
+      playMissSound();
+      updateHUD();
+      return;
+    }
+    correctPresses++;
+    // pick the one closest to top (smallest y)
+    candidates.sort((a, b) => a.y - b.y);
+    const target = candidates[0];
+    popBalloon(target);
+  }
+
+  function activateUltimate() {
+    if (!running || paused) return;
+    if (ultimateCharges <= 0) {
+      showCombo('大招能量不足', '#888');
+      return;
+    }
+    const targets = balloons.filter(b => !b.popping);
+    if (targets.length === 0) return; // 沒有氣球可清也不消耗能量
+
+    ultimateCharges--;
+    targets.forEach(b => {
+      spawnParticles(b.x, b.y, b.color);
+      b.popping = true;
+      b.popT = 0;
+    });
+    score += targets.length * 5;
+    showCombo('大招發動！清除 ' + targets.length + ' 顆', '#ffd700');
+    playUltimateSound();
+    ultimateFlashTimer = 450;
+    document.getElementById('ultimate-flash').classList.remove('active');
+    void document.getElementById('ultimate-flash').offsetWidth;
+    document.getElementById('ultimate-flash').classList.add('active');
+    updateHUD();
+  }
+
+  function popBalloon(b) {
+    b.popping = true;
+    const reactionTime = performance.now() - b.born; // ms alive before pop
+    const stats = charStats[b.char];
+    if (stats) {
+      stats.hits++;
+      stats.totalReaction += reactionTime;
+    }
+
+    combo++;
+    maxCombo = Math.max(maxCombo, combo);
+
+    // speed bonus: faster balloons (higher speed value) => more points
+    const speedBonus = Math.round(b.speed * 0.6);
+    const base = 10;
+    const comboMultiplier = 1 + Math.min(combo * 0.08, 1.5); // capped at 2.5x total
+    const gained = Math.round((base + speedBonus) * comboMultiplier);
+    score += gained;
+
+    spawnParticles(b.x, b.y, b.color);
+    playPopSound(Math.min(combo * 6, 200));
+
+    if (b.special && ultimateCharges < ULTIMATE_MAX) {
+      ultimateCharges++;
+      showCombo('大招能量 +1 (' + ultimateCharges + '/' + ULTIMATE_MAX + ')', '#ffd700');
+    } else if (combo > 0 && combo % 5 === 0) {
+      showCombo(combo + ' 連擊！ x' + comboMultiplier.toFixed(1), '#ffcc00');
+    } else {
+      showCombo('+' + gained, '#4ade80');
+    }
+
+    updateHUD();
+  }
+
+  function loseLife() {
+    lives--;
+    combo = 0;
+    updateHUD();
+    if (lives <= 0) {
+      endGame();
+    }
+  }
+
+  function togglePause() {
+    paused = !paused;
+    pauseHint.textContent = paused ? '已暫停，按 Esc 繼續' : '按 Esc 暫停';
+  }
+
+  // ---------- Main loop ----------
+  function loop(ts) {
+    if (!running) return;
+    if (!lastTime) lastTime = ts;
+    const dt = Math.min(ts - lastTime, 50);
+    lastTime = ts;
+
+    if (!paused) {
+      elapsed += dt;
+      spawnTimer += dt;
+      const spawnCfg = DIFFICULTY_CONFIG[selectedDifficulty];
+      const spawnRampProgress = Math.min(elapsed / 1000 / spawnCfg.spawnRampTime, 1);
+      const currentInterval = spawnCfg.spawnStart - spawnRampProgress * (spawnCfg.spawnStart - spawnCfg.spawnMin);
+      if (spawnTimer > currentInterval) {
+        spawnTimer = 0;
+        spawnBalloon();
+      }
+
+      // update balloons
+      for (let i = balloons.length - 1; i >= 0; i--) {
+        const b = balloons[i];
+        if (b.popping) {
+          b.popT += dt;
+          if (b.popT > 200) balloons.splice(i, 1);
+          continue;
+        }
+        b.y -= (b.speed * dt) / 1000;
+        if (b.y + b.r < 0) {
+          balloons.splice(i, 1);
+          loseLife();
+        }
+      }
+
+      // update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += (p.vx * dt) / 1000;
+        p.y += (p.vy * dt) / 1000;
+        p.vy += 300 * dt / 1000;
+        p.life -= dt / 500;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      if (comboDisplayTimer > 0) {
+        comboDisplayTimer -= dt;
+        if (comboDisplayTimer <= 0) comboDisplay.classList.remove('show');
+      }
+    }
+
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // balloons
+    balloons.forEach(b => {
+      ctx.save();
+      const scale = b.popping ? Math.max(0, 1 - b.popT / 200) * 1.3 : 1;
+      ctx.translate(b.x, b.y);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = b.popping ? Math.max(0, 1 - b.popT / 200) : 1;
+
+      if (b.special) {
+        ctx.shadowColor = 'rgba(255, 215, 0, 0.9)';
+        ctx.shadowBlur = 16 + Math.sin(performance.now() / 90) * 6;
+      }
+
+      // string
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.beginPath();
+      ctx.moveTo(0, b.r);
+      ctx.lineTo(0, b.r + 18);
+      ctx.stroke();
+
+      // balloon body
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, b.r * 0.85, b.r, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (b.special) {
+        // 脈動金色外框，區隔於一般氣球
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, b.r * 0.85, b.r, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(-b.r * 0.3, -b.r * 0.4, b.r * 0.2, b.r * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // knot
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.moveTo(-4, b.r);
+      ctx.lineTo(4, b.r);
+      ctx.lineTo(0, b.r + 7);
+      ctx.fill();
+
+      if (b.special) {
+        // 閃電標記，標示這是可累積大招的氣球
+        ctx.font = Math.round(b.r * 0.55) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⚡', 0, -b.r * 0.75);
+      }
+
+      // character
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#1a1a1a';
+      ctx.font = 'bold ' + Math.round(b.r * 0.9) + 'px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.char, 0, 0);
+
+      ctx.restore();
+    });
+
+    // particles
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- Start / End ----------
+  function startGame() {
+    initAudio();
+    balloons = [];
+    particles = [];
+    score = 0;
+    combo = 0;
+    maxCombo = 0;
+    lives = 3;
+    ultimateCharges = 0;
+    ultimateFlashTimer = 0;
+    elapsed = 0;
+    spawnTimer = 0;
+    totalPresses = 0;
+    correctPresses = 0;
+    charStats = {};
+    paused = false;
+    lastTime = 0;
+
+    resizeCanvas();
+    document.getElementById('ultimate-flash').classList.remove('active');
+    overlay.classList.add('hidden');
+    hud.classList.remove('hidden');
+    pauseHint.classList.remove('hidden');
+    updateHUD();
+
+    running = true;
+    requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    running = false;
+    hud.classList.add('hidden');
+    pauseHint.classList.add('hidden');
+
+    const accuracy = totalPresses > 0 ? Math.round((correctPresses / totalPresses) * 100) : 100;
+    const minutes = elapsed / 1000 / 60;
+    const wpm = minutes > 0 ? Math.round(correctPresses / minutes / 5) : 0; // rough WPM approx (5 chars = 1 word)
+
+    // find weakest keys: highest miss-ish (low hit rate or slow reaction)
+    const weak = Object.entries(charStats)
+      .filter(([k, s]) => s.attempts > 0)
+      .map(([k, s]) => ({
+        char: k,
+        avgReaction: s.hits > 0 ? s.totalReaction / s.hits : Infinity,
+        hitRate: s.hits / s.attempts
+      }))
+      .sort((a, b) => (a.hitRate - b.hitRate) || (b.avgReaction - a.avgReaction))
+      .slice(0, 5)
+      .filter(w => w.hitRate < 1 || w.avgReaction > 1500)
+      .map(w => w.char);
+
+    overlay.innerHTML = `
+      <h1>🎈 遊戲結束</h1>
+      <p class="sub">再玩一次，挑戰更高分！</p>
+      <div id="stats-grid">
+        <div>最終分數 <span>${Math.floor(score)}</span></div>
+        <div>最高連擊 <span>${maxCombo}</span></div>
+        <div>正確率 <span>${accuracy}%</span></div>
+        <div>約略 WPM <span>${wpm}</span></div>
+      </div>
+      ${weak.length > 0 ? `<div id="weak-keys">建議加強練習的按鍵：<b>${weak.join('  ')}</b></div>` : ''}
+      <button id="restart-btn">再玩一次</button>
+    `;
+    overlay.classList.remove('hidden');
+    document.getElementById('restart-btn').addEventListener('click', () => {
+      buildModeSelector();
+    });
+  }
+
+  function buildModeSelector() {
+    overlay.innerHTML = `
+      <h1>🎈 氣球打字練習</h1>
+      <p class="sub">氣球由下往上飄，正確按下對應按鍵打破它！速度愈快的氣球分數愈高，連續打中可累積連擊加成。金色閃電氣球速度飛快，打破可累積大招，按空白鍵一次清空畫面！</p>
+      <div>
+        <p style="margin-bottom:8px; opacity:0.8; font-size:14px;">選擇練習模式</p>
+        <div class="mode-btns" id="mode-btns2"></div>
+      </div>
+      <div>
+        <p style="margin-bottom:8px; opacity:0.8; font-size:14px;">選擇難度</p>
+        <div class="mode-btns" id="diff-btns2"></div>
+      </div>
+      <button id="start-btn2">開始遊戲</button>
+    `;
+    const modes = [
+      ['letters', '小寫字母'], ['upper', '大寫字母'], ['numbers', '數字'],
+      ['symbols', '符號'], ['mixed', '混合']
+    ];
+    const wrap = document.getElementById('mode-btns2');
+    modes.forEach(([val, label]) => {
+      const b = document.createElement('button');
+      b.className = 'mode-btn' + (val === selectedCharType ? ' selected' : '');
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        wrap.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('selected'));
+        b.classList.add('selected');
+        selectedCharType = val;
+      });
+      wrap.appendChild(b);
+    });
+
+    const difficulties = [
+      ['easy', '容易', 'diff-easy'], ['normal', '普通', 'diff-normal'], ['hard', '困難', 'diff-hard']
+    ];
+    const diffWrap = document.getElementById('diff-btns2');
+    difficulties.forEach(([val, label, cls]) => {
+      const b = document.createElement('button');
+      b.className = 'mode-btn ' + cls + (val === selectedDifficulty ? ' selected' : '');
+      b.textContent = label;
+      b.addEventListener('click', () => {
+        diffWrap.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('selected'));
+        b.classList.add('selected');
+        selectedDifficulty = val;
+      });
+      diffWrap.appendChild(b);
+    });
+
+    document.getElementById('start-btn2').addEventListener('click', startGame);
+  }
+
+  startBtn.addEventListener('click', startGame);
+  window.addEventListener('keydown', handleKey);
+  resizeCanvas();
+})();
+</script>
+</body>
+</html>
